@@ -1,4 +1,4 @@
-"""Tkinter desktop GUI for the Heart Disease Diagnosis FastAPI + SQLite application."""
+"""Tkinter desktop GUI for the Heart Disease Diagnosis FastAPI + Supabase application."""
 
 from __future__ import annotations
 
@@ -325,7 +325,7 @@ class HeartDiagnosisApp(tk.Tk):
         self.api = api_client or ApiClient()
         self.auto_start_backend = auto_start_backend
         self._backend_process: subprocess.Popen[str] | None = None
-        self._embedded_server: Any = None
+        self._backend_log_handle: Any = None
         self._patients_cache: list[dict[str, Any]] = []
         self._diagnoses_cache: list[dict[str, Any]] = []
         self._patient_choice_map: dict[str, int | None] = {"Anonim (Tanpa Pasien)": None}
@@ -1625,29 +1625,20 @@ class HeartDiagnosisApp(tk.Tk):
                 if not self.auto_start_backend:
                     raise
 
-            if getattr(sys, "frozen", False):
-                import uvicorn
-                from main import app as fastapi_app
-
-                config = uvicorn.Config(
-                    fastapi_app,
-                    host="127.0.0.1",
-                    port=8000,
-                    log_config=None,
-                )
-                server = uvicorn.Server(config)
-                self._embedded_server = server
-                threading.Thread(target=server.run, daemon=True).start()
-            else:
-                creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-                self._backend_process = subprocess.Popen(
-                    [sys.executable, "-m", "uvicorn", "main:app", "--host", "127.0.0.1", "--port", "8000"],
-                    cwd=str(PROJECT_DIR),
-                    stdout=subprocess.DEVNULL,
-                    stderr=subprocess.DEVNULL,
-                    text=True,
-                    creationflags=creationflags,
-                )
+            # Always start the FastAPI backend with the current Python
+            # interpreter (plain Python, no packaged executable).
+            creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+            self._backend_log_handle = open(
+                PROJECT_DIR / "backend.log", "w", encoding="utf-8"
+            )
+            self._backend_process = subprocess.Popen(
+                [sys.executable, "-m", "uvicorn", "main:app", "--host", "127.0.0.1", "--port", "8000"],
+                cwd=str(PROJECT_DIR),
+                stdout=self._backend_log_handle,
+                stderr=subprocess.STDOUT,
+                text=True,
+                creationflags=creationflags,
+            )
             for _ in range(90):
                 try:
                     return self.api.health()
@@ -1879,24 +1870,19 @@ class HeartDiagnosisApp(tk.Tk):
         messagebox.showerror("Error", str(exc))
 
     def _on_close(self) -> None:
-        if self._embedded_server is not None:
-            self._embedded_server.should_exit = True
         if self._backend_process is not None and self._backend_process.poll() is None:
             self._backend_process.terminate()
             try:
                 self._backend_process.wait(timeout=3)
             except subprocess.TimeoutExpired:
                 self._backend_process.kill()
+        if self._backend_log_handle is not None:
+            self._backend_log_handle.close()
         self.destroy()
 
 
 def main() -> None:
     """Launch the Tkinter Heart Disease Diagnosis desktop application."""
-    if getattr(sys, "frozen", False):
-        if sys.stdout is None:
-            sys.stdout = open(os.devnull, "w", encoding="utf-8")
-        if sys.stderr is None:
-            sys.stderr = open(os.devnull, "w", encoding="utf-8")
     app = HeartDiagnosisApp()
     app.mainloop()
 

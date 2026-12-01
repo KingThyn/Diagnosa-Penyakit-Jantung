@@ -1,6 +1,11 @@
-"""Database engine, declarative base, and FastAPI session dependency."""
+"""Database engine, declarative base, and FastAPI session dependency.
+
+Supports SQLite for local smoke tests and Supabase PostgreSQL
+(``postgresql+psycopg2://``) for the application database.
+"""
 
 from collections.abc import Generator
+
 from fastapi import Request
 from sqlalchemy import Engine, create_engine, event
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
@@ -13,10 +18,16 @@ class Base(DeclarativeBase):
 
 
 def create_db_engine(database_url: str) -> Engine:
-    """Create a SQLAlchemy engine configured for SQLite or PostgreSQL."""
+    """Create a SQLAlchemy engine configured for SQLite or Supabase PostgreSQL."""
     is_sqlite = database_url.startswith("sqlite")
     connect_args = {"check_same_thread": False} if is_sqlite else {}
-    engine = create_engine(database_url, connect_args=connect_args, pool_pre_ping=True)
+    engine = create_engine(
+        database_url,
+        connect_args=connect_args,
+        pool_pre_ping=True,
+        # Supabase/PgBouncer closes idle connections; recycle before that.
+        pool_recycle=280 if not is_sqlite else -1,
+    )
 
     if is_sqlite:
         # SQLite disables foreign-key enforcement by default per connection.

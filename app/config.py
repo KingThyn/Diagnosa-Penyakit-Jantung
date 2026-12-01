@@ -1,19 +1,22 @@
-"""Application configuration loaded from environment variables or defaults."""
+"""Application configuration loaded from environment variables or defaults.
+
+The application is intended to run as plain Python modules. Configuration is
+read from a `.env` file located next to the project files. In production,
+`DATABASE_URL` should point to a Supabase PostgreSQL database
+(for example: ``postgresql+psycopg2://...``).
+"""
 
 from functools import lru_cache
 from pathlib import Path
-import sys
+
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-if getattr(sys, "frozen", False):
-    BUNDLE_DIR = Path(getattr(sys, "_MEIPASS", Path(sys.executable).resolve().parent))
-    DATA_DIR = Path(sys.executable).resolve().parent
-else:
-    BUNDLE_DIR = Path(__file__).resolve().parent.parent
-    DATA_DIR = BUNDLE_DIR
+PROJECT_DIR = Path(__file__).resolve().parent.parent
+DATA_DIR = PROJECT_DIR
 
-PROJECT_DIR = BUNDLE_DIR
+# Fallback used only when DATABASE_URL is not set, so the app can still be
+# started locally for a quick check. Use Supabase for the real deployment.
 DEFAULT_SQLITE_URL = f"sqlite:///{(DATA_DIR / 'diagnosa.db').as_posix()}"
 
 
@@ -24,8 +27,8 @@ class Settings(BaseSettings):
     app_version: str = "1.0.0"
     database_url: str = Field(default=DEFAULT_SQLITE_URL)
     risk_threshold: float = Field(default=0.40, ge=0.0, le=1.0)
-    model_path: Path = Field(default=BUNDLE_DIR / "otak_ai_jantung.joblib")
-    scaler_path: Path = Field(default=BUNDLE_DIR / "timbangan_skala.joblib")
+    model_path: Path = Field(default=PROJECT_DIR / "otak_ai_jantung.joblib")
+    scaler_path: Path = Field(default=PROJECT_DIR / "timbangan_skala.joblib")
     cors_origins: str = Field(default="*")
 
     model_config = SettingsConfigDict(
