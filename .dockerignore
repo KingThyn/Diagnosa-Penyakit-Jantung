@@ -1,0 +1,30 @@
+# Version control & environment
+.git/
+.gitignore
+.venv/
+.env
+.vscode/
+.idea/
+
+# Python caches & logs
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+backend.log
+
+# Local database files
+*.db
+*.db-journal
+
+# Desktop GUI, tests, and local helper scripts (not needed in backend image)
+tests/
+gui_app.py
+run_app.bat
+data_loader.py
+predict.py
+build/
+dist/
+*.spec
+Thumbs.db
+desktop.ini

@@ -9,6 +9,10 @@ from app.database import Base, create_db_engine, create_session_factory
 from app.ml_service import HeartDiseasePredictor
 from app.routers import diagnoses, patients
 from app.schemas import HealthResponse
+from app.database import engine, Base
+from app import db_models  # Pastikan model ter-import agar terdeteksi
+
+Base.metadata.create_all(bind=engine)
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
