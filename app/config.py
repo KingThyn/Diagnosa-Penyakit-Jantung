@@ -8,12 +8,22 @@ read from a `.env` file located next to the project files. In production,
 
 from functools import lru_cache
 from pathlib import Path
+import sys
 
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-PROJECT_DIR = Path(__file__).resolve().parent.parent
-DATA_DIR = PROJECT_DIR
+_IS_FROZEN = getattr(sys, "frozen", False)
+PROJECT_DIR = (
+    Path(getattr(sys, "_MEIPASS", Path(sys.executable).resolve().parent))
+    if _IS_FROZEN
+    else Path(__file__).resolve().parent.parent
+)
+DATA_DIR = (
+    Path(sys.executable).resolve().parent
+    if _IS_FROZEN
+    else Path(__file__).resolve().parent.parent
+)
 
 # Fallback used only when DATABASE_URL is not set, so the app can still be
 # started locally for a quick check. Use Supabase for the real deployment.

@@ -15,7 +15,8 @@ from tkinter import messagebox, ttk
 from typing import Any, Callable
 import httpx
 
-PROJECT_DIR = Path(__file__).resolve().parent
+IS_FROZEN = getattr(sys, "frozen", False)
+PROJECT_DIR = Path(sys.executable).resolve().parent if IS_FROZEN else Path(__file__).resolve().parent
 DEFAULT_API_URL = os.getenv("API_BASE_URL", "http://127.0.0.1:8000")
 
 # Modern Medical Dashboard Theme (Neurone Style)
@@ -325,6 +326,8 @@ class HeartDiagnosisApp(tk.Tk):
         self.api = api_client or ApiClient()
         self.auto_start_backend = auto_start_backend
         self._backend_process: subprocess.Popen[str] | None = None
+        self._backend_server: Any = None
+        self._backend_thread: threading.Thread | None = None
         self._backend_log_handle: Any = None
         self._patients_cache: list[dict[str, Any]] = []
         self._diagnoses_cache: list[dict[str, Any]] = []
@@ -1625,20 +1628,37 @@ class HeartDiagnosisApp(tk.Tk):
                 if not self.auto_start_backend:
                     raise
 
-            # Always start the FastAPI backend with the current Python
-            # interpreter (plain Python, no packaged executable).
-            creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-            self._backend_log_handle = open(
-                PROJECT_DIR / "backend.log", "w", encoding="utf-8"
-            )
-            self._backend_process = subprocess.Popen(
-                [sys.executable, "-m", "uvicorn", "main:app", "--host", "127.0.0.1", "--port", "8000"],
-                cwd=str(PROJECT_DIR),
-                stdout=self._backend_log_handle,
-                stderr=subprocess.STDOUT,
-                text=True,
-                creationflags=creationflags,
-            )
+            if IS_FROZEN:
+                import uvicorn
+                from main import app as fastapi_app
+
+                config = uvicorn.Config(
+                    fastapi_app,
+                    host="127.0.0.1",
+                    port=8000,
+                    log_level="warning",
+                    log_config=None,
+                )
+                server = uvicorn.Server(config)
+                server.install_signal_handlers = lambda: None
+                self._backend_server = server
+                self._backend_thread = threading.Thread(target=server.run, daemon=True)
+                self._backend_thread.start()
+            else:
+                # Always start the FastAPI backend with the current Python
+                # interpreter (plain Python, no packaged executable).
+                creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+                self._backend_log_handle = open(
+                    PROJECT_DIR / "backend.log", "w", encoding="utf-8"
+                )
+                self._backend_process = subprocess.Popen(
+                    [sys.executable, "-m", "uvicorn", "main:app", "--host", "127.0.0.1", "--port", "8000"],
+                    cwd=str(PROJECT_DIR),
+                    stdout=self._backend_log_handle,
+                    stderr=subprocess.STDOUT,
+                    text=True,
+                    creationflags=creationflags,
+                )
             for _ in range(90):
                 try:
                     return self.api.health()
@@ -1870,6 +1890,8 @@ class HeartDiagnosisApp(tk.Tk):
         messagebox.showerror("Error", str(exc))
 
     def _on_close(self) -> None:
+        if self._backend_server is not None:
+            self._backend_server.should_exit = True
         if self._backend_process is not None and self._backend_process.poll() is None:
             self._backend_process.terminate()
             try:
